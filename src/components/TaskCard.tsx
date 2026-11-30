@@ -25,7 +25,11 @@ interface Props {
   onStart: (task: TaskItem) => void;
   onStop: () => void;
   onOpenInNotion: (url: string) => void;
-  onStatusChanged: (taskId: string, newStatus: string) => void;
+  onStatusChanged: (
+    taskId: string,
+    newStatus: string,
+    newStatusColor: NotionColor | null,
+  ) => void;
 }
 
 export function TaskCard({
@@ -41,31 +45,26 @@ export function TaskCard({
 }: Props): JSX.Element {
   const dueLabel = formatDueLabel(task.dueDate, task.dueHasTime);
   const timeEstimateMin = showTimeEstimate ? task.timeEstimateMin : null;
-  const [statusBusy, setStatusBusy] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState<{
+    name: string;
+    color: NotionColor | null;
+  } | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
-  const [currentStatus, setCurrentStatus] = useState(task.status);
-  const [currentStatusColor, setCurrentStatusColor] = useState<NotionColor | null>(
-    task.statusColor,
-  );
 
   async function handleStatusChange(next: string) {
-    if (!next || next === currentStatus) return;
-    const previous = currentStatus;
-    const previousColor = currentStatusColor;
-    const match = task.statusOptions.find((o) => o.name === next);
-    setCurrentStatus(next); // optimistic
-    setCurrentStatusColor(match?.color ?? null);
-    setStatusBusy(true);
+    if (!next || next === task.status || pendingStatus) return;
+    const color = task.statusOptions.find((option) => option.name === next)?.color ?? null;
+    setPendingStatus({ name: next, color });
     setStatusError(null);
-    const res = await api.notion.updateTaskStatus(task.id, next);
-    setStatusBusy(false);
-    if (!res.ok) {
-      setCurrentStatus(previous); // rollback
-      setCurrentStatusColor(previousColor);
-      setStatusError(res.error);
-      return;
+    try {
+      const result = await api.notion.updateTaskStatus(task.id, next);
+      if (result.ok) onStatusChanged(task.id, next, color);
+      else setStatusError(result.error);
+    } catch (error) {
+      setStatusError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setPendingStatus(null);
     }
-    onStatusChanged(task.id, next);
   }
 
   function handleToggle() {
@@ -128,10 +127,10 @@ export function TaskCard({
 
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-white/50">
           <StatusPopover
-            value={currentStatus}
-            valueColor={currentStatusColor}
+            value={pendingStatus?.name ?? task.status}
+            valueColor={pendingStatus ? pendingStatus.color : task.statusColor}
             options={task.statusOptions}
-            disabled={statusBusy}
+            disabled={pendingStatus !== null}
             onChange={handleStatusChange}
           />
 

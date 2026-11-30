@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import type { TaskBucket } from "../lib/groupTasksByDueDate";
-import type { TaskItem } from "../api";
+import type { NotionColor, TaskItem } from "../api";
 import { TaskCard } from "./TaskCard";
 
 const BUCKET_ACCENTS: Record<string, string> = {
@@ -21,7 +21,11 @@ interface Props {
   onStart: (task: TaskItem) => void;
   onStop: () => void;
   onOpenInNotion: (url: string) => void;
-  onStatusChanged: (taskId: string, newStatus: string) => void;
+  onStatusChanged: (
+    taskId: string,
+    newStatus: string,
+    newStatusColor: NotionColor | null,
+  ) => void;
 }
 
 export function TaskGroup({

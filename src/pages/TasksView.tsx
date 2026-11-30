@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
+  type NotionColor,
   type RecentTask,
   type RendererConfig,
   type TaskItem,
@@ -9,6 +10,8 @@ import {
 import { RecentsDropdown } from "../components/RecentsDropdown";
 import { TaskGroup } from "../components/TaskGroup";
 import { groupTasksByDueDate } from "../lib/groupTasksByDueDate";
+
+const TASK_SYNC_INTERVAL_MS = 60_000;
 
 interface TimerState {
   task: TaskItem;
@@ -55,32 +58,52 @@ export function TasksView({
   const [taskErrors, setTaskErrors] = useState<TaskQueryError[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const taskSync = useRef(Promise.resolve());
+  const statusRevision = useRef(0);
 
   const groups = useMemo(() => groupTasksByDueDate(tasks), [tasks]);
 
-  // Load tasks. refreshKey is owned by App so the parent can trigger a
-  // refetch after a stop without round-tripping through renderer state.
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    api.notion
-      .tasks()
-      .then((result) => {
+    let syncing = false;
+
+    function syncTasks() {
+      if (syncing) return;
+      syncing = true;
+      setLoading(true);
+      setError(null);
+
+      // A manual refresh or timer stop can replace this effect while a read
+      // is running. Serialize reads so main's write-validation cache stays ordered.
+      taskSync.current = taskSync.current.then(async () => {
         if (cancelled) return;
-        setTasks(result.tasks);
-        setTaskErrors(result.errors);
-      })
-      .catch((err: Error) => {
-        if (cancelled) return;
-        setError(err.message || String(err));
-      })
-      .finally(() => {
-        if (cancelled) return;
-        setLoading(false);
+        const revision = statusRevision.current;
+        try {
+          const result = await api.notion.tasks();
+          // A read started before an acknowledged status save may be stale.
+          if (cancelled || revision !== statusRevision.current) return;
+          setTasks(result.tasks);
+          setTaskErrors(result.errors);
+        } catch (err) {
+          if (!cancelled) setError((err as Error).message || String(err));
+        } finally {
+          syncing = false;
+          if (!cancelled) setLoading(false);
+        }
       });
+    }
+
+    function syncVisibleTasks() {
+      if (document.visibilityState === "visible") syncTasks();
+    }
+
+    syncTasks();
+    const interval = window.setInterval(syncVisibleTasks, TASK_SYNC_INTERVAL_MS);
+    window.addEventListener("focus", syncVisibleTasks);
     return () => {
       cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", syncVisibleTasks);
     };
   }, [refreshKey, config.teamMemberId, config.pairings]);
 
@@ -99,11 +122,12 @@ export function TasksView({
   }, [onRefresh]);
 
   const handleStatusChanged = useCallback(
-    (taskId: string, newStatus: string) => {
-      // Optimistic: new status in-memory so the chip updates immediately.
-      // Complete/Blocked entries disappear on next refresh via the filter.
+    (taskId: string, newStatus: string, newStatusColor: NotionColor | null) => {
+      statusRevision.current += 1;
       setTasks((prev) =>
-        prev.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t)),
+        prev.map((t) =>
+          t.id === taskId ? { ...t, status: newStatus, statusColor: newStatusColor } : t,
+        ),
       );
     },
     [],
