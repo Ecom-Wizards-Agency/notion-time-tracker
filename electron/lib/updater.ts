@@ -22,9 +22,8 @@ export interface DownloadProgress {
   totalBytes: number | null;
 }
 
-const GITHUB_OWNER = "vinceo1";
-const GITHUB_REPO = "notion-time-tracker";
-const LATEST_ENDPOINT = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+// GitHub keeps the repository ID when ownership changes.
+const LATEST_ENDPOINT = "https://api.github.com/repositories/1217794096/releases/latest";
 
 // Ten minutes is generous enough for a flaky hotel Wi-Fi on a 150 MB DMG,
 // short enough that a stuck connection doesn't leave "Downloading…" on
@@ -36,7 +35,10 @@ const ALLOWED_DOWNLOAD_HOSTS = new Set([
   "objects.githubusercontent.com",
   "codeload.github.com",
 ]);
-const RELEASE_PATH_PREFIX = `/${GITHUB_OWNER}/${GITHUB_REPO}/releases/`;
+const RELEASE_PATH_PREFIXES = [
+  "/ecom-wizards-agency/notion-time-tracker/releases/",
+  "/vinceo1/notion-time-tracker/releases/",
+];
 
 // Windows reserves these base names regardless of extension. Adding a safety
 // prefix is cheaper than trying to rename a pre-existing CON.dmg on Windows.
@@ -137,7 +139,9 @@ export function isSafeAssetUrl(url: string): boolean {
   if (!ALLOWED_DOWNLOAD_HOSTS.has(parsed.hostname)) return false;
   if (
     parsed.hostname === "github.com" &&
-    !parsed.pathname.startsWith(RELEASE_PATH_PREFIX)
+    !RELEASE_PATH_PREFIXES.some((prefix) =>
+      parsed.pathname.toLowerCase().startsWith(prefix),
+    )
   ) {
     return false;
   }
