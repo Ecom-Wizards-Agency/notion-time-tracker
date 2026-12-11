@@ -47,6 +47,7 @@
   "build": {
     "appId": "com.ecomwizards.notion-time-tracker",
     "productName": "Notion Time Tracker",
+    "afterPack": "scripts/sign-mac.cjs",
     "files": [
       "dist",
       "dist-electron"
