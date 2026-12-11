@@ -48,7 +48,8 @@ npm run pack:win    # -> release/*.exe (installer) and portable
 npm run pack:all    # both (requires appropriate host / signing configured)
 ```
 
-Unsigned Mac builds: first launch requires right-click → **Open** once to bypass Gatekeeper.
+Mac release builds are signed ad hoc. macOS may still prompt on first launch
+because these builds lack Developer ID signing and Apple notarization.
 
 ## First-run setup
 

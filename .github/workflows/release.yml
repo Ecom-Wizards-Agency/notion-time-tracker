@@ -52,7 +52,8 @@ jobs:
       - name: Build DMGs (arm64 + x64)
         env:
           # Disable electron-builder's auto-publish path; we'll upload assets
-          # explicitly in the next step. Also skip code-signing.
+          # explicitly in the next step. The afterPack hook applies and
+          # verifies an ad hoc signature without a Developer ID certificate.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
           GH_TOKEN: ""
         # One electron-builder invocation produces two separate DMGs with
